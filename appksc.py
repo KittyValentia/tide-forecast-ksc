@@ -29,6 +29,7 @@ KSC_CONFIG_FILE = "kosichang_config.json"
 TZ_TH = timezone(timedelta(hours=7))
 
 # ค่าเริ่มต้น API Endpoint ของสถานีเกาะสีชัง (เกาะขามใหญ่ - Station ID 29)
+# หมายเหตุ: /graph/30 ใช้ Method POST ส่วน /detail/29 ใช้ Method GET
 DEFAULT_KSC_API_URL = "http://203.147.59.19:3002/api/stations/29/graph/30"
 DEFAULT_KSC_DETAIL_URL = "http://203.147.59.19:3002/api/stations/detail/29"
 
@@ -95,13 +96,38 @@ def save_kosichang_api_config(api_url, api_token=""):
 
 
 def load_all_published_forecasts():
+    """อ่านผลพยากรณ์ล่าสุดจากไฟล์กลางในเครื่อง หรือซิงก์จาก GitHub (กรณี GitHub Actions อัปเดตไว้)"""
+    local_data = {}
     if os.path.exists(PUBLISH_FILE):
         try:
             with open(PUBLISH_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)
+                local_data = json.load(f)
+        except Exception:
+            local_data = {}
+
+    gh_repo = get_secret_safe("GITHUB_REPO", "").strip()
+    gh_repo = re.sub(r"^https?://github\.com/", "", gh_repo).removesuffix(".git").strip("/")
+    gh_branch = get_secret_safe("GITHUB_BRANCH", "main").strip()
+    gh_token = get_secret_safe("GITHUB_TOKEN", "").strip()
+
+    if gh_repo:
+        try:
+            raw_url = f"https://raw.githubusercontent.com/{gh_repo}/{gh_branch}/{PUBLISH_FILE}"
+            headers = {"User-Agent": "Streamlit-Tide-Dashboard"}
+            if gh_token:
+                headers["Authorization"] = f"Bearer {gh_token}"
+            req = urllib.request.Request(raw_url, headers=headers)
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                remote_data = json.loads(resp.read().decode("utf-8", errors="replace"))
+            if isinstance(remote_data, dict) and "kosichang" in remote_data:
+                rem_ksc = remote_data.get("kosichang", {})
+                loc_ksc = local_data.get("kosichang", {})
+                if rem_ksc.get("published_at", "") > loc_ksc.get("published_at", ""):
+                    local_data["kosichang"] = rem_ksc
         except Exception:
             pass
-    return {}
+
+    return local_data
 
 
 def make_json_safe(obj):
@@ -546,14 +572,20 @@ def normalize_google_sheet_url(url):
 def parse_telemetry_json_to_df(payload):
     """
     แปลงข้อมูล JSON API สถานีเกาะสีชังให้เป็น DataFrame มาตรฐาน
-    รองรับทั้ง Telemetry Graph API (/api/stations/29/graph/30) และ Detail API (/api/stations/detail/29)
+    รองรับทั้ง Telemetry Graph API (POST /api/stations/29/graph/30) และ Detail API (GET /api/stations/detail/29)
     """
     if isinstance(payload, dict):
         # 1) รูปแบบ Telemetry Graph API: {"status": true, "data": [{"name": "ระดับน้ำ (ม.)", "dataPoints": [...]}, ...]}
         data_field = payload.get("data")
-        if isinstance(data_field, list) and len(data_field) > 0 and isinstance(data_field[0], dict) and "dataPoints" in data_field[0]:
+        if (
+            isinstance(data_field, list)
+            and len(data_field) > 0
+            and any(isinstance(item, dict) and "dataPoints" in item for item in data_field)
+        ):
             series_map = {}
             for item in data_field:
+                if not isinstance(item, dict):
+                    continue
                 s_name = str(item.get("name", "")).strip()
                 pts = item.get("dataPoints", [])
                 if pts:
@@ -577,8 +609,13 @@ def parse_telemetry_json_to_df(payload):
                 row_item = {}
                 for param in sensor.get("parameters", []):
                     p_name = str(param.get("parameter_disp_name", "")).strip()
+                    p_id = param.get("id")
                     if param.get("date"):
                         row_item["วัน-เวลา"] = param.get("date")
+                    if p_id == 52 and not p_name:
+                        p_name = "ระดับน้ำ (ม.)"
+                    elif p_id == 51 and not p_name:
+                        p_name = "แบตเตอรี่ (VDC)"
                     if p_name:
                         row_item[p_name] = param.get("data")
                 if row_item:
@@ -600,7 +637,9 @@ def parse_telemetry_json_to_df(payload):
 @st.cache_data(ttl=120, show_spinner=False)
 def fetch_kosichang_api_raw_df(url, api_token="", fallback_urls=(DEFAULT_KSC_DETAIL_URL,)):
     """
-    ดึงข้อมูลสดจาก API สถานีเกาะสีชังโดยตรง (พร้อมสลับไปใช้ /detail/29 อัตโนมัติหาก /graph/30 ขัดข้อง)
+    ดึงข้อมูลสดจาก API สถานีเกาะสีชังโดยตรง:
+    - ใช้ Method POST (พร้อม JSON body {}) สำหรับ /api/stations/29/graph/30
+    - ใช้ Method GET สำหรับ /api/stations/detail/29 (Fallback อัตโนมัติหาก /graph/30 ขัดข้อง)
     """
     urls_to_try = []
     for u in [url] + list(fallback_urls or ()):
@@ -611,34 +650,60 @@ def fetch_kosichang_api_raw_df(url, api_token="", fallback_urls=(DEFAULT_KSC_DET
     errors = []
     for idx, raw_u in enumerate(urls_to_try):
         target_url = normalize_google_sheet_url(raw_u)
-        headers = {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) TideForecastDashboard/2.1",
+        base_headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) TideForecastDashboard/2.2",
             "Accept": "application/json, text/csv, */*",
         }
         if api_token:
-            headers["Authorization"] = api_token if api_token.lower().startswith("bearer ") else f"Bearer {api_token}"
+            base_headers["Authorization"] = (
+                api_token if api_token.lower().startswith("bearer ") else f"Bearer {api_token}"
+            )
 
-        try:
-            req = urllib.request.Request(target_url, headers=headers)
-            with urllib.request.urlopen(req, timeout=20) as resp:
-                raw_bytes = resp.read()
-                content_type = resp.headers.get("Content-Type", "").lower()
+        # กำหนด HTTP Method ให้ตรงกับสเปกของแต่ละ Endpoint (/graph/30 ใช้ POST, /detail/29 ใช้ GET)
+        is_graph_post = "/graph/" in target_url.lower()
+        methods_to_try = ["POST", "GET"] if is_graph_post else ["GET"]
 
-            text_preview = raw_bytes[:500].decode("utf-8", errors="ignore").lstrip()
-            if "application/json" in content_type or text_preview.startswith("{") or text_preview.startswith("["):
-                payload = json.loads(raw_bytes.decode("utf-8", errors="replace"))
-                df_json = parse_telemetry_json_to_df(payload)
-                if df_json is not None and not df_json.empty:
-                    used_note = " (ใช้ API สำรอง /detail/29)" if idx > 0 else ""
-                    return df_json, used_note
-                raise ValueError("API ตอบกลับ JSON แต่ไม่มีรายการข้อมูลระดับน้ำ")
+        last_err_for_url = None
+        for http_method in methods_to_try:
+            try:
+                req_headers = dict(base_headers)
+                if http_method == "POST":
+                    req_headers["Content-Type"] = "application/json"
+                    req = urllib.request.Request(
+                        target_url,
+                        data=b"{}",
+                        headers=req_headers,
+                        method="POST",
+                    )
+                else:
+                    req = urllib.request.Request(
+                        target_url,
+                        headers=req_headers,
+                        method="GET",
+                    )
 
-            df_csv = read_dataframe_from_bytes(raw_bytes, "live_api_feed.csv")
-            if df_csv is not None and not df_csv.empty:
-                return df_csv, ""
-            raise ValueError("ไฟล์ CSV จาก API ว่างเปล่า")
-        except Exception as e:
-            errors.append(f"{type(e).__name__}: {e}")
+                with urllib.request.urlopen(req, timeout=20) as resp:
+                    raw_bytes = resp.read()
+                    content_type = resp.headers.get("Content-Type", "").lower()
+
+                text_preview = raw_bytes[:500].decode("utf-8", errors="ignore").lstrip()
+                if "application/json" in content_type or text_preview.startswith("{") or text_preview.startswith("["):
+                    payload = json.loads(raw_bytes.decode("utf-8", errors="replace"))
+                    df_json = parse_telemetry_json_to_df(payload)
+                    if df_json is not None and not df_json.empty:
+                        used_note = " (ใช้ API สำรอง GET /detail/29)" if idx > 0 else f" ({http_method} /graph/30)"
+                        return df_json, used_note
+                    raise ValueError(f"{http_method} ตอบกลับ JSON แต่ไม่มีรายการข้อมูลระดับน้ำ")
+
+                df_csv = read_dataframe_from_bytes(raw_bytes, "live_api_feed.csv")
+                if df_csv is not None and not df_csv.empty:
+                    return df_csv, ""
+                raise ValueError("ไฟล์ CSV จาก API ว่างเปล่า")
+            except Exception as e:
+                last_err_for_url = f"[{http_method} {target_url}] {type(e).__name__}: {e}"
+
+        if last_err_for_url:
+            errors.append(last_err_for_url)
 
     raise ConnectionError(" | ".join(errors) if errors else "ไม่ได้ระบุ URL ของ API")
 
@@ -1474,7 +1539,7 @@ if is_staff:
     params_ksc["warn_level"] = st.sidebar.number_input("เกณฑ์เฝ้าระวัง (Warning, ม.)", value=4.15, step=0.05, format="%.2f")
     params_ksc["crit_level"] = st.sidebar.number_input("เกณฑ์วิกฤต (Critical, ม.)", value=4.35, step=0.05, format="%.2f")
 
-# 1) ดึงข้อมูลสดจาก API สถานีเกาะสีชังโดยตรง (พร้อมสลับไป /detail/29 อัตโนมัติหาก /graph/30 ขัดข้อง)
+# 1) ดึงข้อมูลสดจาก API สถานีเกาะสีชังโดยตรง (POST /graph/30 และสลับไป GET /detail/29 อัตโนมัติหากขัดข้อง)
 pub_ksc = auto_refresh_kosichang_from_api(df_tide_table, params_override=params_ksc)
 
 # 2) เครื่องมือสำหรับเจ้าหน้าที่: ตั้งค่า API URL และฟังก์ชันเสริมอัปโหลดไฟล์ CSV เอง
