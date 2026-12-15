@@ -873,7 +873,17 @@ def render_road_inundation_simulator(predicted_peak, time_peak_display, thai_dat
             )
 
     # สร้างแผนที่ Folium ศูนย์กลางบริเวณบางปลาสร้อย / หน้าศาลากลางจังหวัดชลบุรี
-    fmap = folium.Map(location=[13.3635, 100.9792], zoom_start=15, tiles="CartoDB positron")
+    fmap = folium.Map(location=[13.3635, 100.9792], zoom_start=15, tiles="OpenStreetMap")
+
+folium.TileLayer(
+    tiles="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    attr="Esri",
+    name="ภาพถ่ายดาวเทียม (Satellite)",
+    overlay=False,
+    control=True,
+).add_to(fmap)
+
+folium.LayerControl().add_to(fmap)
 
     road_summary_rows = []
     cnt_red, cnt_yellow, cnt_green = 0, 0, 0
