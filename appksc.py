@@ -15,7 +15,9 @@ if not hasattr(pd.Series, "iteritems"):
     pd.Series.iteritems = pd.Series.items
 
 import altair as alt
+import folium
 import streamlit as st
+import streamlit.components.v1 as components
 
 st.set_page_config(
     page_title="ระบบพยากรณ์ระดับน้ำทะเลหนุน (สถานีเกาะสีชัง)",
@@ -24,6 +26,7 @@ st.set_page_config(
 )
 
 PUBLISH_FILE = "published_forecast.json"
+ROAD_GEOJSON_FILE = "bangplasoi rd.geojson"
 TZ_TH = timezone(timedelta(hours=7))
 
 THAI_MONTHS_SHORT = [
@@ -776,7 +779,196 @@ def build_kosichang_forecast_payload(
 
 
 # ==============================================================================
-# 5. ฟังก์ชันวาดกราฟ Altair และตารางรายนาทีสถานีเกาะสีชัง
+# 5. ระบบแผนที่จำลองเส้นทางถนนที่ได้รับผลกระทบ (เขียว / เหลือง / แดง)
+# ==============================================================================
+def load_road_geojson(filepath=ROAD_GEOJSON_FILE):
+    """โหลดข้อมูลเส้นถนนและเกณฑ์ overflow_level / critical_level จากไฟล์ GeoJSON"""
+    if not os.path.exists(filepath):
+        return None
+    try:
+        with open(filepath, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return None
+
+
+def evaluate_road_impact(water_level, overflow_level, critical_level=None, default_red_offset=0.15):
+    """
+    ประเมินสีและสถานะผลกระทบของเส้นถนนตามความสูงระดับน้ำ:
+    - สีเขียว: ระดับน้ำ < overflow_level (ปกติ)
+    - สีเหลือง: overflow_level <= ระดับน้ำ < critical_level (น้ำเริ่มเอ่อจากท่อระบายน้ำ)
+    - สีแดง: ระดับน้ำ >= critical_level (ท่วมขังสูง รถเล็กควรหลีกเลี่ยง)
+    """
+    if overflow_level is None:
+        return "#808080", "⚪ ไม่ระบุเกณฑ์", "ไม่ระบุเกณฑ์", 3, 0.0
+
+    ovf = float(overflow_level)
+    crit = float(critical_level) if critical_level is not None else (ovf + default_red_offset)
+    est_depth_cm = max(0.0, (float(water_level) - ovf) * 100.0)
+
+    if water_level >= crit - 1e-9:
+        return (
+            "#E74C3C",
+            "🔴 วิกฤต (ท่วมสูง/ควรเลี่ยง)",
+            "วิกฤต",
+            1,
+            est_depth_cm,
+        )
+    elif water_level >= ovf - 1e-9:
+        return (
+            "#F1C40F",
+            "🟡 เฝ้าระวัง (น้ำเอ่อจากท่อ)",
+            "เฝ้าระวัง",
+            2,
+            est_depth_cm,
+        )
+    else:
+        return (
+            "#2ECC71",
+            "🟢 ปกติ (สัญจรได้)",
+            "ปกติ",
+            3,
+            0.0,
+        )
+
+
+def render_road_inundation_simulator(predicted_peak, time_peak_display, thai_date_label):
+    """แสดงแผนที่จำลองถนนเปลี่ยนสีอัตโนมัติตามระดับน้ำพยากรณ์หรือแถบเลื่อนจำลอง"""
+    st.subheader("🗺️ แผนที่จำลองเส้นทางถนนที่ได้รับผลกระทบจากน้ำทะเลหนุน (เขตเทศบาลเมืองชลบุรี)")
+
+    road_geojson = load_road_geojson(ROAD_GEOJSON_FILE)
+    if not road_geojson or "features" not in road_geojson:
+        st.warning(
+            f"⚠️ ไม่พบไฟล์ `{ROAD_GEOJSON_FILE}` ในโฟลเดอร์โปรเจกต์ — กรุณาวางไฟล์ GeoJSON เส้นถนนไว้ในโฟลเดอร์เดียวกับ `appksc.py`"
+        )
+        return
+
+    col_ctrl1, col_ctrl2 = st.columns([2, 3])
+    with col_ctrl1:
+        sim_mode = st.radio(
+            "เลือกระดับน้ำที่ใช้แสดงผลบนแผนที่:",
+            [
+                f"📡 ใช้ระดับน้ำพยากรณ์สูงสุด ({predicted_peak:.2f} ม.)",
+                "🎚️ จำลองระดับน้ำด้วยตนเอง (Slider)",
+            ],
+            key="road_sim_mode_radio",
+        )
+
+    with col_ctrl2:
+        if sim_mode.startswith("🎚️"):
+            eval_water_level = st.slider(
+                "ปรับระดับความสูงน้ำทะเล (ม. MSL) เพื่อจำลองผลกระทบต่อเส้นถนน:",
+                min_value=3.80,
+                max_value=5.00,
+                value=float(np.clip(predicted_peak, 3.80, 5.00)),
+                step=0.01,
+                format="%.2f ม.",
+                key="road_sim_slider",
+            )
+            mode_caption = f"โหมดจำลองสถานการณ์ที่ระดับน้ำ **{eval_water_level:.2f} ม.**"
+        else:
+            eval_water_level = float(predicted_peak)
+            mode_caption = (
+                f"อ้างอิงยอดน้ำพยากรณ์สูงสุดวันที่ {thai_date_label} เวลา {time_peak_display} (**{eval_water_level:.2f} ม.**)"
+            )
+
+    # สร้างแผนที่ Folium ศูนย์กลางบริเวณบางปลาสร้อย / หน้าศาลากลางจังหวัดชลบุรี
+    fmap = folium.Map(location=[13.3635, 100.9792], zoom_start=15, tiles="CartoDB positron")
+
+    road_summary_rows = []
+    cnt_red, cnt_yellow, cnt_green = 0, 0, 0
+
+    for feat in road_geojson.get("features", []):
+        props = feat.get("properties", {})
+        geom = feat.get("geometry", {})
+        if geom.get("type") != "LineString":
+            continue
+
+        r_name = props.get("road_name", "ไม่ระบุชื่อถนน")
+        ovf_lvl = props.get("overflow_level")
+        crit_lvl = props.get("critical_level")
+
+        hex_color, status_badge, status_short, sort_rank, depth_cm = evaluate_road_impact(
+            eval_water_level, ovf_lvl, crit_lvl
+        )
+
+        if status_short == "วิกฤต":
+            cnt_red += 1
+        elif status_short == "เฝ้าระวัง":
+            cnt_yellow += 1
+        else:
+            cnt_green += 1
+
+        # แปลงพิกัด GeoJSON [lon, lat] เป็น Folium [lat, lon]
+        coords_latlon = [(pt[1], pt[0]) for pt in geom.get("coordinates", []) if len(pt) >= 2]
+        if len(coords_latlon) >= 2:
+            ovf_txt = f"{float(ovf_lvl):.2f} ม." if ovf_lvl is not None else "-"
+            crit_txt = f"{float(crit_lvl):.2f} ม." if crit_lvl is not None else "-"
+            depth_txt = f"~{depth_cm:.0f} ซม." if depth_cm > 0 else "ไม่มีน้ำท่วมขัง"
+
+            tooltip_html = (
+                f"<div style='font-family: sans-serif; font-size: 13px;'>"
+                f"<b>{r_name}</b><br>"
+                f"สถานะ: <b>{status_badge}</b><br>"
+                f"คาดการณ์น้ำบนผิวทาง: {depth_txt}<br>"
+                f"เกณฑ์น้ำเอ่อ (เหลือง): {ovf_txt} | เกณฑ์วิกฤต (แดง): {crit_txt}"
+                f"</div>"
+            )
+            folium.PolyLine(
+                locations=coords_latlon,
+                color=hex_color,
+                weight=7 if status_short != "ปกติ" else 5,
+                opacity=0.9,
+                tooltip=folium.Tooltip(tooltip_html, sticky=True),
+            ).add_to(fmap)
+
+        road_summary_rows.append(
+            {
+                "_rank": sort_rank,
+                "ชื่อเส้นทาง / ช่วงถนน": r_name,
+                "สถานะการสัญจร": status_badge,
+                "เกณฑ์สีเหลือง (ม.)": f"{float(ovf_lvl):.2f}" if ovf_lvl is not None else "-",
+                "เกณฑ์สีแดง (ม.)": f"{float(crit_lvl):.2f}" if crit_lvl is not None else "-",
+                "ระดับน้ำบนถนน (ซม.)": f"{depth_cm:.0f}" if depth_cm > 0 else "0",
+            }
+        )
+
+    st.caption(
+        f"📍 {mode_caption} | สรุปเส้นทางทั้งหมด {len(road_summary_rows)} ช่วง: "
+        f"🔴 วิกฤต **{cnt_red}** เส้นทาง | 🟡 เฝ้าระวัง **{cnt_yellow}** เส้นทาง | 🟢 ปกติ **{cnt_green}** เส้นทาง"
+    )
+
+    col_map, col_list = st.columns([3, 2])
+    with col_map:
+        map_html = fmap._repr_html_()
+        components.html(map_html, height=470)
+        st.markdown(
+            "🟢 **สีเขียว:** สัญจรได้ตามปกติ (น้ำยังไม่ล้นท่อ) &nbsp;|&nbsp; "
+            "🟡 **สีเหลือง:** เฝ้าระวัง (น้ำเริ่มเอ่อจากท่อระบายน้ำ) &nbsp;|&nbsp; "
+            "🔴 **สีแดง:** วิกฤต (น้ำท่วมสูง รถเล็กควรหลีกเลี่ยง)"
+        )
+
+    with col_list:
+        df_roads = pd.DataFrame(road_summary_rows).sort_values(["_rank", "เกณฑ์สีเหลือง (ม.)"]).drop(columns=["_rank"])
+
+        def highlight_road_row(row):
+            st_val = str(row["สถานะการสัญจร"])
+            if "วิกฤต" in st_val:
+                return ["background-color: #FADBD8; color: #78281F; font-weight: 500;"] * len(row)
+            elif "เฝ้าระวัง" in st_val:
+                return ["background-color: #FCF3CF; color: #7D6608; font-weight: 500;"] * len(row)
+            return ["background-color: #EAFAF1; color: #145A32;"] * len(row)
+
+        st.dataframe(
+            df_roads.style.apply(highlight_road_row, axis=1),
+            use_container_width=True,
+            hide_index=True,
+            height=470,
+        )
+
+
+# ==============================================================================
+# 6. ฟังก์ชันวาดกราฟ Altair และตารางรายนาทีสถานีเกาะสีชัง
 # ==============================================================================
 def render_forecast_chart(
     chart_title,
@@ -1034,7 +1226,7 @@ def render_data_table_and_download(
 
 
 def render_kosichang_dashboard_body(pub_data):
-    """แสดงผล Dashboard (แถบสถานะ การ์ดสรุป แจ้งเตือน กราฟ และตาราง) ของสถานีเกาะสีชัง"""
+    """แสดงผล Dashboard (แถบสถานะ การ์ดสรุป แจ้งเตือน กราฟ แผนที่ถนน และตาราง) ของสถานีเกาะสีชัง"""
     decimals = pub_data.get("decimals", 2)
     warn_level = float(pub_data["warn_level"])
     crit_level = float(pub_data["crit_level"])
@@ -1109,6 +1301,14 @@ def render_kosichang_dashboard_body(pub_data):
         delay_gap_end=pub_data.get("delay_gap_end"),
     )
 
+    st.divider()
+    render_road_inundation_simulator(
+        predicted_peak=predicted_peak,
+        time_peak_display=time_peak_display,
+        thai_date_label=thai_d_lbl,
+    )
+
+    st.divider()
     st.subheader("📋 ตารางเวลาและระดับน้ำพยากรณ์รายนาที")
     render_data_table_and_download(
         dates_301=dates_301,
@@ -1125,7 +1325,7 @@ def render_kosichang_dashboard_body(pub_data):
 
 
 # ==============================================================================
-# 6. ส่วนควบคุมการสลับบทบาทผู้ใช้ (Public Viewer vs Staff Officer)
+# 7. ส่วนควบคุมการสลับบทบาทผู้ใช้ (Public Viewer vs Staff Officer)
 # ==============================================================================
 if "is_staff" not in st.session_state:
     st.session_state["is_staff"] = False
@@ -1155,7 +1355,7 @@ is_staff = st.session_state["is_staff"]
 df_tide_table = load_tide_table("tide_table.csv")
 
 # ==============================================================================
-# 7. ส่วนหัวเว็บ & การทำงานของสถานีเกาะสีชัง (เกาะขามใหญ่)
+# 8. ส่วนหัวเว็บ & การทำงานของสถานีเกาะสีชัง (เกาะขามใหญ่)
 # ==============================================================================
 st.title("🏝️ ระบบติดตามและพยากรณ์ระดับน้ำทะเลหนุนล่วงหน้า — สถานีเกาะสีชัง")
 st.divider()
