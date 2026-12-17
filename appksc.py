@@ -1330,29 +1330,43 @@ def render_kosichang_dashboard_body(pub_data):
 if "is_staff" not in st.session_state:
     st.session_state["is_staff"] = False
 
-STAFF_PASSWORD = get_secret_safe("STAFF_PASSWORD", "chonburi4200102")
+STAFF_PASSWORD = get_secret_safe("STAFF_PASSWORD", "")
 
 with st.sidebar:
     st.header("👤 สถานะผู้ใช้งานระบบ")
     if not st.session_state["is_staff"]:
         st.info("🌐 **โหมดผู้ใช้ทั่วไป (ดูผลพยากรณ์ล่าสุด)**")
         with st.expander("🔐 สำหรับเจ้าหน้าที่ (บันทึกค่าระดับน้ำ / อัปโหลดไฟล์)"):
-            pwd_input = st.text_input("รหัสผ่านเจ้าหน้าที่", type="password", key="staff_pwd_input")
-            if st.button("เข้าสู่ระบบเจ้าหน้าที่", use_container_width=True):
-                if pwd_input == STAFF_PASSWORD:
-                    st.session_state["is_staff"] = True
-                    st.rerun()
-                else:
-                    st.error("รหัสผ่านไม่ถูกต้อง")
+            if not STAFF_PASSWORD.strip():
+                st.warning("⚠️ ยังไม่ได้ตั้งค่า `STAFF_PASSWORD` ใน Secrets ของระบบ (ปิดการเข้าสู่ระบบชั่วคราว)")
+                st.text_input(
+                    "รหัสผ่านเจ้าหน้าที่",
+                    type="password",
+                    disabled=True,
+                    key="staff_pwd_input",
+                )
+                st.button("เข้าสู่ระบบเจ้าหน้าที่", disabled=True, use_container_width=True)
+            else:
+                pwd_input = st.text_input(
+                    "รหัสผ่านเจ้าหน้าที่",
+                    type="password",
+                    key="staff_pwd_input",
+                )
+                if st.button("เข้าสู่ระบบเจ้าหน้าที่", use_container_width=True):
+                    if hmac.compare_digest(
+                        pwd_input.encode("utf-8"),
+                        STAFF_PASSWORD.encode("utf-8"),
+                    ):
+                        st.session_state["is_staff"] = True
+                        st.rerun()
+                    else:
+                        st.error("รหัสผ่านไม่ถูกต้อง")
     else:
         st.success("🛡️ **โหมดเจ้าหน้าที่ (บันทึกข้อมูล & เผยแพร่)**")
         if st.button("🚪 ออกจากระบบ (กลับสู่หน้าผู้ใช้ทั่วไป)", use_container_width=True):
             st.session_state["is_staff"] = False
             st.rerun()
     st.divider()
-
-is_staff = st.session_state["is_staff"]
-df_tide_table = load_tide_table("tide_table.csv")
 
 # ==============================================================================
 # 8. ส่วนหัวเว็บ & การทำงานของสถานีเกาะสีชัง (เกาะขามใหญ่)
