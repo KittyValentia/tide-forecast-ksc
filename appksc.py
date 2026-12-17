@@ -1154,7 +1154,7 @@ def render_forecast_chart(
 
     layers.extend([main_lines, actual_dots, thresh_rules, hover_rule, hover_points, peak_point])
     final_chart = alt.layer(*layers).properties(
-        height=450,
+        height=550,
         title=chart_title,
     )
     st.altair_chart(final_chart, use_container_width=True)
