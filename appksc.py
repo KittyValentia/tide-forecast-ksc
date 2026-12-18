@@ -945,7 +945,7 @@ def render_road_inundation_simulator(predicted_peak, time_peak_display, thai_dat
         components.html(map_html, height=470)
         st.markdown(
             "🟢 **สีเขียว:** สัญจรได้ตามปกติ (น้ำยังไม่ล้นท่อ) &nbsp;|&nbsp; "
-            "🟡 **สีเหลือง:** เฝ้าระวัง (น้ำเริ่มเอ่อจากท่อระบายน้ำ) &nbsp;|&nbsp; "
+            "🟡 **สีเหลือง:** เฝ้าระวัง (น้ำเริ่มล้นจากท่อระบายน้ำ) &nbsp;|&nbsp; "
             "🔴 **สีแดง:** วิกฤต (น้ำท่วมสูง รถเล็กควรหลีกเลี่ยง)"
         )
 
