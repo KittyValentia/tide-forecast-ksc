@@ -577,9 +577,9 @@ def build_kosichang_forecast_payload(
     raw_df,
     df_tide_table,
     selected_date=None,
-    H0_base=1.85,
+    H0_base=2.00,
     A_base=0.80,
-    T_half=360.0,
+    T_half=540.0,
     warn_level=4.15,
     crit_level=4.35,
     source_desc="บันทึกค่าระดับน้ำทุก 5 นาทีโดยเจ้าหน้าที่",
@@ -1384,9 +1384,9 @@ st.divider()
 params_ksc = {}
 if is_staff:
     st.sidebar.header("⚙️ พารามิเตอร์เกาะสีชัง")
-    params_ksc["H0_base"] = st.sidebar.number_input("ระดับน้ำเฉลี่ยฐาน H₀ (ม.)", value=1.85, step=0.05, format="%.2f")
+    params_ksc["H0_base"] = st.sidebar.number_input("ระดับน้ำเฉลี่ยฐาน H₀ (ม.)", value=2.00, step=0.05, format="%.2f")
     params_ksc["A_base"] = st.sidebar.number_input("แอมพลิจูดฐาน A (ม.)", value=0.80, step=0.02, format="%.2f")
-    params_ksc["T_half"] = st.sidebar.number_input("คาบเวลาน้ำขึ้น T/2 (นาที)", value=360.0, step=10.0, format="%.0f")
+    params_ksc["T_half"] = st.sidebar.number_input("คาบเวลาน้ำขึ้น T/2 (นาที)", value=540.0, step=10.0, format="%.0f")
     params_ksc["warn_level"] = st.sidebar.number_input("เกณฑ์เฝ้าระวัง (Warning, ม.)", value=4.15, step=0.05, format="%.2f")
     params_ksc["crit_level"] = st.sidebar.number_input("เกณฑ์วิกฤต (Critical, ม.)", value=4.35, step=0.05, format="%.2f")
 
@@ -1400,9 +1400,9 @@ if not pub_ksc:
         raw_df=None,
         df_tide_table=df_tide_table,
         selected_date=now_thailand().strftime("%Y-%m-%d"),
-        H0_base=params_ksc.get("H0_base", 1.85),
+        H0_base=params_ksc.get("H0_base", 2.00),
         A_base=params_ksc.get("A_base", 0.80),
-        T_half=params_ksc.get("T_half", 360.0),
+        T_half=params_ksc.get("T_half", 540.0),
         warn_level=params_ksc.get("warn_level", 4.15),
         crit_level=params_ksc.get("crit_level", 4.35),
         source_desc="ตารางน้ำขึ้น-น้ำลงประจำวัน",
@@ -1497,9 +1497,9 @@ if is_staff:
                         raw_df=raw_manual_df,
                         df_tide_table=df_tide_table,
                         selected_date=sel_date_str,
-                        H0_base=params_ksc.get("H0_base", 1.85),
+                        H0_base=params_ksc.get("H0_base", 2.00),
                         A_base=params_ksc.get("A_base", 0.80),
-                        T_half=params_ksc.get("T_half", 360.0),
+                        T_half=params_ksc.get("T_half", 540.0),
                         warn_level=params_ksc.get("warn_level", 4.15),
                         crit_level=params_ksc.get("crit_level", 4.35),
                         source_desc="บันทึกค่าระดับน้ำทุก 5 นาทีโดยเจ้าหน้าที่",
@@ -1552,9 +1552,9 @@ if is_staff:
                         raw_df=raw_up_ksc,
                         df_tide_table=df_tide_table,
                         selected_date=sel_d_ksc,
-                        H0_base=params_ksc.get("H0_base", 1.85),
+                        H0_base=params_ksc.get("H0_base", 2.00),
                         A_base=params_ksc.get("A_base", 0.80),
-                        T_half=params_ksc.get("T_half", 360.0),
+                        T_half=params_ksc.get("T_half", 540.0),
                         warn_level=params_ksc.get("warn_level", 4.15),
                         crit_level=params_ksc.get("crit_level", 4.35),
                         source_desc=f"อัปโหลดไฟล์โดยเจ้าหน้าที่ ({uploaded_ksc.name})",
