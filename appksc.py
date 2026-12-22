@@ -677,7 +677,7 @@ def build_kosichang_forecast_payload(
         nowcast_180 = float(np.round(harmonic_anchored(180.0, t_last, h_last, A_eff, T_half), 2))
         time_180_str = format_thai_time(full_times_301[180])
 
-        m1_label = f"ระดับน้ำตรวจวัดล่าสุด (นาทีที่ {int(t_last)})"
+        m1_label = f"ระดับน้ำตรวจวัดล่าสุด"
         m1_val = f"{h_last:.2f} ม."
         m1_sub = (
             f"เวลา {time_last_str} (เว้นช่วงท้าย {delay_minutes} นาที | ประเมิน {time_180_str}: {nowcast_180:.2f} ม.)"
