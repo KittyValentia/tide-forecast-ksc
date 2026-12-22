@@ -21,7 +21,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 st.set_page_config(
-    page_title="ระบบพยากรณ์ระดับน้ำทะเลหนุน (สถานีเกาะสีชัง)",
+    page_title="ระบบพยากรณ์ระดับน้ำทะเลหนุน เทศบาลเมืองชลบุรี",
     page_icon="🏝️",
     layout="wide",
 )
@@ -719,20 +719,20 @@ def build_kosichang_forecast_payload(
         b_time = format_thai_time(full_times_301[min(int(breach_crit[0]), 300)])
         alert_type = "critical"
         alert_msg = (
-            f"🚨 **แจ้งเตือนระดับวิกฤต (เกาะสีชัง | {thai_date_display}):** คาดการณ์ระดับน้ำสูงสุด **{predicted_peak:.2f} ม.** ({time_peak_display}) "
+            f"🚨 **แจ้งเตือนระดับวิกฤต (ทม.ชลบุรี | {thai_date_display}):** คาดการณ์ระดับน้ำสูงสุด **{predicted_peak:.2f} ม.** ({time_peak_display}) "
             f"เริ่มแตะเกณฑ์วิกฤต ({crit_level:.2f} ม.) เวลา **{b_time}**"
         )
     elif len(breach_warn) > 0:
         b_time = format_thai_time(full_times_301[min(int(breach_warn[0]), 300)])
         alert_type = "warning"
         alert_msg = (
-            f"⚠️ **แจ้งเตือนระดับเฝ้าระวัง (เกาะสีชัง | {thai_date_display}):** คาดการณ์ระดับน้ำสูงสุด **{predicted_peak:.2f} ม.** ({time_peak_display}) "
+            f"⚠️ **แจ้งเตือนระดับเฝ้าระวัง (ทม.ชลบุรี | {thai_date_display}):** คาดการณ์ระดับน้ำสูงสุด **{predicted_peak:.2f} ม.** ({time_peak_display}) "
             f"เริ่มแตะเกณฑ์เฝ้าระวัง ({warn_level:.2f} ม.) เวลา **{b_time}**"
         )
     else:
         alert_type = "normal"
         alert_msg = (
-            f"✅ **สถานการณ์ปกติ (เกาะสีชัง | {thai_date_display}):** คาดการณ์ระดับน้ำสูงสุด **{predicted_peak:.2f} ม.** ({time_peak_display}) "
+            f"✅ **สถานการณ์ปกติ (ทม.ชลบุรี | {thai_date_display}):** คาดการณ์ระดับน้ำสูงสุด **{predicted_peak:.2f} ม.** ({time_peak_display}) "
             f"ต่ำกว่าเกณฑ์เฝ้าระวัง"
         )
 
