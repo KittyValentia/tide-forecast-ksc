@@ -21,11 +21,21 @@ from folium.plugins import Fullscreen
 import streamlit as st
 import streamlit.components.v1 as components
 
+LOGO_FILE = "logo.png"
+MUNICIPALITY_NAME = "เทศบาลเมืองชลบุรี"
+SYSTEM_SUBTITLE = "ระบบติดตามและพยากรณ์ระดับน้ำทะเลหนุนล่วงหน้า — สถานีบางปลาสร้อย"
+SYSTEM_TAGLINE = "ศูนย์ป้องกันและบรรเทาสาธารณภัย"
+
+page_icon_val = LOGO_FILE if os.path.exists(LOGO_FILE) else "🏝️"
 st.set_page_config(
-    page_title="ระบบพยากรณ์ระดับน้ำทะเลหนุน เทศบาลเมืองชลบุรี",
-    page_icon="🏝️",
+    page_title="ระบบพยากรณ์ระดับน้ำทะเลหนุน (เทศบาลเมืองชลบุรี)",
+    page_icon=page_icon_val,
     layout="wide",
 )
+
+PUBLISH_FILE = "published_forecast.json"
+ROAD_GEOJSON_FILE = "bangplasoi rd.geojson"
+TZ_TH = timezone(timedelta(hours=7))
 
 PUBLISH_FILE = "published_forecast.json"
 ROAD_GEOJSON_FILE = "bangplasoi rd.geojson"
@@ -50,6 +60,178 @@ def format_thai_date(iso_date_str):
     except Exception:
         return str(iso_date_str)
 
+@st.cache_data(show_spinner=False)
+def load_logo_base64(path):
+    """อ่านไฟล์โลโก้แล้วแปลงเป็น Base64 เพื่อให้แสดงผลเสถียรทั้งบนเครื่องและ Streamlit Cloud"""
+    if not path or not os.path.exists(path):
+        return "", ""
+    ext = os.path.splitext(path)[1].lower()
+    mime_map = {
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".webp": "image/webp",
+        ".svg": "image/svg+xml",
+    }
+    mime = mime_map.get(ext, "image/png")
+    with open(path, "rb") as f:
+        b64 = base64.b64encode(f.read()).decode("ascii")
+    return b64, mime
+
+
+def render_municipal_header(
+    municipality_name=MUNICIPALITY_NAME,
+    system_title=SYSTEM_SUBTITLE,
+    tagline=SYSTEM_TAGLINE,
+    logo_path=LOGO_FILE,
+    status_badge="รายงานพยากรณ์ประจำวัน",
+):
+    """แสดงแถบบาร์ส่วนหัวแบบทางการ (น้ำเงินกรมท่า-ขอบทอง) พร้อมโลโก้และชื่อเทศบาล"""
+    logo_b64, logo_mime = load_logo_base64(logo_path)
+    if logo_b64:
+        logo_html = (
+            f'<img src="data:{logo_mime};base64,{logo_b64}" '
+            f'class="muni-logo-img" alt="ตราสัญลักษณ์{municipality_name}" />'
+        )
+    else:
+        logo_html = '<span class="muni-logo-fallback">🏛️</span>'
+
+    css_and_html = f"""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700&display=swap');
+
+/* คงแถบ header แบบโปร่งใสเพื่อไม่ให้ทับปุ่มเปิด-ปิด Sidebar สำหรับเจ้าหน้าที่ */
+header[data-testid="stHeader"] {{
+    background: transparent;
+}}
+.stAppDeployButton, [data-testid="stDeployButton"], footer {{
+    display: none !important;
+}}
+.block-container {{
+    padding-top: 3.1rem !important;
+    padding-bottom: 2rem !important;
+}}
+
+/* แถบบาร์ส่วนหัวทางการ */
+.muni-topbar {{
+    font-family: 'Sarabun', 'Noto Sans Thai', sans-serif;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    background: linear-gradient(135deg, #0B2E59 0%, #124E78 65%, #17618F 100%);
+    padding: 16px 26px;
+    border-radius: 12px;
+    border-bottom: 4px solid #D4AF37;
+    box-shadow: 0 4px 14px rgba(11, 46, 89, 0.22);
+    margin-bottom: 18px;
+}}
+.muni-left {{
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    min-width: 0;
+}}
+.muni-logo-wrap {{
+    width: 66px;
+    height: 66px;
+    min-width: 66px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.96);
+    padding: 5px;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+    border: 2px solid #E5C158;
+}}
+.muni-logo-img {{
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    border-radius: 50%;
+}}
+.muni-logo-fallback {{
+    font-size: 30px;
+    line-height: 1;
+}}
+.muni-text {{
+    min-width: 0;
+}}
+.muni-name {{
+    color: #FFFFFF;
+    font-size: 1.48rem;
+    font-weight: 700;
+    letter-spacing: 0.2px;
+    line-height: 1.25;
+    margin: 0;
+}}
+.muni-title {{
+    color: #EBF3FA;
+    font-size: 1.02rem;
+    font-weight: 500;
+    line-height: 1.35;
+    margin: 3px 0 0 0;
+}}
+.muni-tagline {{
+    color: #F4DC8B;
+    font-size: 0.85rem;
+    font-weight: 400;
+    margin: 2px 0 0 0;
+}}
+.muni-badge {{
+    flex-shrink: 0;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    color: #FFFFFF;
+    font-size: 0.82rem;
+    font-weight: 500;
+    padding: 6px 14px;
+    border-radius: 999px;
+    white-space: nowrap;
+}}
+
+/* รองรับหน้าจอมือถือ */
+@media (max-width: 768px) {{
+    .muni-topbar {{
+        flex-direction: column;
+        align-items: flex-start;
+        padding: 14px 16px;
+        gap: 10px;
+    }}
+    .muni-logo-wrap {{
+        width: 54px;
+        height: 54px;
+        min-width: 54px;
+    }}
+    .muni-name {{
+        font-size: 1.18rem;
+    }}
+    .muni-title {{
+        font-size: 0.92rem;
+    }}
+    .muni-badge {{
+        font-size: 0.78rem;
+        padding: 4px 12px;
+    }}
+}}
+</style>
+<div class="muni-topbar">
+<div class="muni-left">
+<div class="muni-logo-wrap">{logo_html}</div>
+<div class="muni-text">
+<div class="muni-name">{municipality_name}</div>
+<div class="muni-title">{system_title}</div>
+<div class="muni-tagline">{tagline}</div>
+</div>
+</div>
+<div class="muni-badge">{status_badge}</div>
+</div>
+"""
+    # ลบช่องว่างนำหน้าทุกบรรทัด เพื่อไม่ให้ Markdown มอง HTML เป็น Code Block
+    clean_html = "\n".join(line.strip() for line in css_and_html.splitlines() if line.strip())
+    st.markdown(clean_html, unsafe_allow_html=True)
 
 # ==============================================================================
 # 1. ระบบจัดการสิทธิ์ผู้ใช้ & บันทึก/ดึงผลพยากรณ์กลาง
@@ -1418,13 +1600,9 @@ is_staff = st.session_state["is_staff"]
 df_tide_table = load_tide_table("tide_table.csv")
 
 # ==============================================================================
-# 8. ส่วนหัวเว็บ & การทำงานของสถานีบางปลาสร้อย
-# ==============================================================================
-# ==============================================================================
 # 8. ส่วนหัวเว็บ & การทำงานของสถานีเกาะสีชัง (เกาะขามใหญ่)
 # ==============================================================================
-st.title("🏝️ ระบบติดตามและพยากรณ์ระดับน้ำทะเลหนุนล่วงหน้า")
-st.divider()
+render_municipal_header()
 
 params_ksc = {}
 if is_staff:
