@@ -17,6 +17,7 @@ if not hasattr(pd.Series, "iteritems"):
 
 import altair as alt
 import folium
+from folium.plugins import Fullscreen
 import streamlit as st
 import streamlit.components.v1 as components
 
@@ -874,7 +875,21 @@ def render_road_inundation_simulator(predicted_peak, time_peak_display, thai_dat
             )
 
     # สร้างแผนที่ Folium ศูนย์กลางบริเวณบางปลาสร้อย / หน้าศาลากลางจังหวัดชลบุรี
-    fmap = folium.Map(location=[13.3635, 100.9792], zoom_start=15, tiles="OpenStreetMap")
+    fmap = folium.Map(
+        location=[13.3635, 100.9792],
+        zoom_start=15,
+        tiles="OpenStreetMap",
+        width="100%",
+        height="100%",
+    )
+
+    # เพิ่มปุ่ม Fullscreen บนมุมซ้ายบนของแผนที่
+    Fullscreen(
+        position="topleft",
+        title="แสดงเต็มหน้าจอ",
+        title_cancel="ออกจากโหมดเต็มหน้าจอ",
+        force_separate_button=True,
+    ).add_to(fmap)
 
     road_summary_rows = []
     cnt_red, cnt_yellow, cnt_green = 0, 0, 0
@@ -934,38 +949,68 @@ def render_road_inundation_simulator(predicted_peak, time_peak_display, thai_dat
             }
         )
 
-    st.caption(
-        f"📍 {mode_caption} | สรุปเส้นทางทั้งหมด {len(road_summary_rows)} ช่วง: "
-        f"🔴 วิกฤต **{cnt_red}** เส้นทาง | 🟡 เฝ้าระวัง **{cnt_yellow}** เส้นทาง | 🟢 ปกติ **{cnt_green}** เส้นทาง"
+    # แถบสรุปจำนวนเส้นทาง + ปุ่มขยายแผนที่เต็มความกว้าง
+    if "road_map_expanded" not in st.session_state:
+        st.session_state["road_map_expanded"] = False
+
+    is_expanded = st.session_state["road_map_expanded"]
+
+    col_sum, col_expand = st.columns([3, 1.2])
+    with col_sum:
+        st.caption(
+            f"📍 {mode_caption} | สรุปเส้นทางทั้งหมด {len(road_summary_rows)} ช่วง: "
+            f"🔴 วิกฤต **{cnt_red}** เส้นทาง | 🟡 เฝ้าระวัง **{cnt_yellow}** เส้นทาง | 🟢 ปกติ **{cnt_green}** เส้นทาง"
+        )
+    with col_expand:
+        btn_label = "↩️ ย่อแผนที่กลับ" if is_expanded else "⛶ ขยายแผนที่เต็มจอ"
+        if st.button(btn_label, key="btn_toggle_road_map", use_container_width=True):
+            st.session_state["road_map_expanded"] = not is_expanded
+            st.rerun()
+
+    # ใช้ get_root().render() แทน _repr_html_() เพื่อไม่ให้ซ้อน iframe 2 ชั้นและแผนที่เต็มกรอบพอดี
+    map_html = fmap.get_root().render()
+    legend_md = (
+        "🟢 **สีเขียว:** สัญจรได้ตามปกติ (น้ำยังไม่ล้นท่อ) &nbsp;|&nbsp; "
+        "🟡 **สีเหลือง:** เฝ้าระวัง (น้ำเริ่มเอ่อจากท่อระบายน้ำ) &nbsp;|&nbsp; "
+        "🔴 **สีแดง:** วิกฤต (น้ำท่วมสูง รถเล็กควรหลีกเลี่ยง)"
     )
 
-    col_map, col_list = st.columns([3, 2])
-    with col_map:
-        map_html = fmap._repr_html_()
-        components.html(map_html, height=470)
-        st.markdown(
-            "🟢 **สีเขียว:** สัญจรได้ตามปกติ (น้ำยังไม่ล้นท่อ) &nbsp;|&nbsp; "
-            "🟡 **สีเหลือง:** เฝ้าระวัง (น้ำเริ่มล้นจากท่อระบายน้ำ) &nbsp;|&nbsp; "
-            "🔴 **สีแดง:** วิกฤต (น้ำท่วมสูง รถเล็กควรหลีกเลี่ยง)"
-        )
+    df_roads = (
+        pd.DataFrame(road_summary_rows)
+        .sort_values(["_rank", "เกณฑ์สีเหลือง (ม.)"])
+        .drop(columns=["_rank"])
+    )
 
-    with col_list:
-        df_roads = pd.DataFrame(road_summary_rows).sort_values(["_rank", "เกณฑ์สีเหลือง (ม.)"]).drop(columns=["_rank"])
+    def highlight_road_row(row):
+        st_val = str(row["สถานะการสัญจร"])
+        if "วิกฤต" in st_val:
+            return ["background-color: #FADBD8; color: #78281F; font-weight: 500;"] * len(row)
+        elif "เฝ้าระวัง" in st_val:
+            return ["background-color: #FCF3CF; color: #7D6608; font-weight: 500;"] * len(row)
+        return ["background-color: #EAFAF1; color: #145A32;"] * len(row)
 
-        def highlight_road_row(row):
-            st_val = str(row["สถานะการสัญจร"])
-            if "วิกฤต" in st_val:
-                return ["background-color: #FADBD8; color: #78281F; font-weight: 500;"] * len(row)
-            elif "เฝ้าระวัง" in st_val:
-                return ["background-color: #FCF3CF; color: #7D6608; font-weight: 500;"] * len(row)
-            return ["background-color: #EAFAF1; color: #145A32;"] * len(row)
-
-        st.dataframe(
-            df_roads.style.apply(highlight_road_row, axis=1),
-            use_container_width=True,
-            hide_index=True,
-            height=470,
-        )
+    if is_expanded:
+        components.html(map_html, height=780, scrolling=False)
+        st.markdown(legend_md)
+        with st.expander("📋 ดูตารางสรุปเส้นทางเสี่ยง", expanded=False):
+            st.dataframe(
+                df_roads.style.apply(highlight_road_row, axis=1),
+                use_container_width=True,
+                hide_index=True,
+                height=400,
+            )
+    else:
+        col_map, col_list = st.columns([3, 2])
+        with col_map:
+            components.html(map_html, height=470, scrolling=False)
+            st.markdown(legend_md)
+        with col_list:
+            st.dataframe(
+                df_roads.style.apply(highlight_road_row, axis=1),
+                use_container_width=True,
+                hide_index=True,
+                height=470,
+            )
 
 
 # ==============================================================================
