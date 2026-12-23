@@ -138,7 +138,7 @@ header[data-testid="stHeader"] {{
     min-width: 66px;
     border-radius: 50%;
     background: rgba(255, 255, 255, 0.96);
-    padding: 5px;
+    padding: 0px;
     overflow: hidden;
     display: flex;
     align-items: center;
