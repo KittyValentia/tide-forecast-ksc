@@ -23,7 +23,7 @@ import streamlit.components.v1 as components
 
 LOGO_FILE = "logo.png"
 MUNICIPALITY_NAME = "เทศบาลเมืองชลบุรี"
-SYSTEM_SUBTITLE = "ระบบติดตามและพยากรณ์ระดับน้ำทะเลหนุนล่วงหน้า — สถานีบางปลาสร้อย"
+SYSTEM_SUBTITLE = "ระบบติดตามและพยากรณ์ระดับน้ำทะเลหนุนล่วงหน้า"
 SYSTEM_TAGLINE = "ศูนย์ป้องกันและบรรเทาสาธารณภัย"
 
 page_icon_val = LOGO_FILE if os.path.exists(LOGO_FILE) else "🏝️"
