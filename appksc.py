@@ -1062,7 +1062,7 @@ def render_road_inundation_simulator(predicted_peak, time_peak_display, thai_dat
         zoom_start=15,
         zoom_snap=0.25,
         zoom_delta=0.25,
-        wheel_px_per_zoom_level=120,
+        wheel_px_per_zoom_level=250,
         tiles="OpenStreetMap",
         width="100%",
         height="100%",
