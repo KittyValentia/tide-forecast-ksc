@@ -1453,8 +1453,8 @@ def render_data_table_and_download(
     )
 
 
-def render_kosichang_dashboard_body(pub_data):
-    """แสดงผล Dashboard (แถบสถานะ การ์ดสรุป แจ้งเตือน กราฟ แผนที่ถนน และตาราง) ของสถานีเกาะสีชัง"""
+def render_kosichang_dashboard_body(pub_data, is_staff=False):
+    """แสดงผล Dashboard (แถบสถานะ การ์ดสรุป แจ้งเตือน กราฟเฉพาะเจ้าหน้าที่ แผนที่ถนน และตาราง) ของสถานีเกาะสีชัง"""
     decimals = pub_data.get("decimals", 2)
     warn_level = float(pub_data["warn_level"])
     crit_level = float(pub_data["crit_level"])
@@ -1506,28 +1506,30 @@ def render_kosichang_dashboard_body(pub_data):
 
     actual_map = {int(k): float(v) for k, v in pub_data["actual_map"].items()}
     forecast_map = {int(k): float(v) for k, v in pub_data["forecast_map"].items()}
-    harmonic_vals = np.array(pub_data["harmonic_vals"], dtype=float)
     dates_301 = pub_data["dates_301"]
     times_301 = pub_data["times_301"]
-    short_times_301 = pub_data["short_times_301"]
 
-    render_forecast_chart(
-        chart_title=pub_data["chart_title"],
-        y_title=pub_data["y_title"],
-        dates_301=dates_301,
-        times_301=times_301,
-        short_times_301=short_times_301,
-        harmonic_vals=harmonic_vals,
-        actual_map=actual_map,
-        forecast_map=forecast_map,
-        warn_level=warn_level,
-        crit_level=crit_level,
-        predicted_peak=predicted_peak,
-        peak_time_display=time_peak_display,
-        decimals=decimals,
-        delay_gap_start=pub_data.get("delay_gap_start"),
-        delay_gap_end=pub_data.get("delay_gap_end"),
-    )
+    if is_staff:
+        harmonic_vals = np.array(pub_data["harmonic_vals"], dtype=float)
+        short_times_301 = pub_data["short_times_301"]
+
+        render_forecast_chart(
+            chart_title=pub_data["chart_title"],
+            y_title=pub_data["y_title"],
+            dates_301=dates_301,
+            times_301=times_301,
+            short_times_301=short_times_301,
+            harmonic_vals=harmonic_vals,
+            actual_map=actual_map,
+            forecast_map=forecast_map,
+            warn_level=warn_level,
+            crit_level=crit_level,
+            predicted_peak=predicted_peak,
+            peak_time_display=time_peak_display,
+            decimals=decimals,
+            delay_gap_start=pub_data.get("delay_gap_start"),
+            delay_gap_end=pub_data.get("delay_gap_end"),
+        )
 
     st.divider()
     render_road_inundation_simulator(
@@ -1595,7 +1597,7 @@ with st.sidebar:
             st.session_state["is_staff"] = False
             st.rerun()
     st.divider()
-    
+
 is_staff = st.session_state["is_staff"]
 df_tide_table = load_tide_table("tide_table.csv")
 
@@ -1792,4 +1794,4 @@ if not pub_ksc:
     st.warning("⏳ ไม่พบข้อมูลสำหรับ **สถานีเกาะสีชัง**")
     st.stop()
 
-render_kosichang_dashboard_body(pub_ksc)
+render_kosichang_dashboard_body(pub_ksc, is_staff=is_staff)
