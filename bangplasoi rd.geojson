@@ -264,7 +264,7 @@
             "type": "Feature",
             "properties": {
                 "road_name": "ถนนหน้า รร.ชลกันยานุกูล",
-                "overflow_level": 4.38,
+                "overflow_level": 4.36,
                 "critical_level": 4.41
             },
             "geometry": {
@@ -285,7 +285,7 @@
             "type": "Feature",
             "properties": {
                 "road_name": "ถนนข้าง รร.ชลกันยานุกูล",
-                "overflow_level": 4.39,
+                "overflow_level": 4.38,
                 "critical_level": 4.45
             },
             "geometry": {
