@@ -863,7 +863,7 @@ def build_kosichang_forecast_payload(
         m1_label = f"ระดับน้ำตรวจวัดล่าสุด"
         m1_val = f"{h_last:.2f} ม."
         m1_sub = (
-            f"เวลา {time_last_str} (เว้นช่วงท้าย {delay_minutes} นาที | ประเมิน {time_180_str}: {nowcast_180:.2f} ม.)"
+            f"วันที่ {thai_date_display} (เวลา {time_last_str}) (เว้นช่วงท้าย {delay_minutes} นาที | ประเมิน {time_180_str}: {nowcast_180:.2f} ม.)"
             if delay_minutes > 0
             else f"เวลา {time_last_str}"
         )
@@ -941,7 +941,7 @@ def build_kosichang_forecast_payload(
         "m1_sub": m1_sub,
         "m2_label": f"พยากรณ์ระดับน้ำสูงสุด",
         "m2_val": f"{predicted_peak:.2f} ม.",
-        "m2_sub": f"วันที่ {thai_date_display} ({peak_time_hhmm} น.)",
+        "m2_sub": f"วันที่ {thai_date_display} (เวลา {peak_time_hhmm} น.)",
         "m3_label": m3_label,
         "m3_val": m3_val,
         "m3_sub": m3_sub,
