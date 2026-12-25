@@ -863,9 +863,9 @@ def build_kosichang_forecast_payload(
         m1_label = f"ระดับน้ำตรวจวัดล่าสุด"
         m1_val = f"{h_last:.2f} ม."
         m1_sub = (
-            f"วันที่ {thai_date_display} (เวลา {time_last_str}) (เว้นช่วงท้าย {delay_minutes} นาที | ประเมิน {time_180_str}: {nowcast_180:.2f} ม.)"
+            f"เวลา {time_last_str} (เว้นช่วงท้าย {delay_minutes} นาที | ประเมิน {time_180_str}: {nowcast_180:.2f} ม.)"
             if delay_minutes > 0
-            else f"เวลา {time_last_str}"
+            else f"วันที่ {thai_date_display} (เวลา {time_last_str})"
         )
         m3_label = "มวลน้ำหนุนส่วนเพิ่ม (Surge Offset)"
         m3_val = f"{surge_offset:+.2f} ม."
