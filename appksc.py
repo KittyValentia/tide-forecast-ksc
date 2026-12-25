@@ -865,7 +865,7 @@ def build_kosichang_forecast_payload(
         m1_sub = (
             f"เวลา {time_last_str} (เว้นช่วงท้าย {delay_minutes} นาที | ประเมิน {time_180_str}: {nowcast_180:.2f} ม.)"
             if delay_minutes > 0
-            else f"เวลา {time_last_str} (กรอกข้อมูล {len(t_obs)} จุด)"
+            else f"เวลา {time_last_str}"
         )
         m3_label = "มวลน้ำหนุนส่วนเพิ่ม (Surge Offset)"
         m3_val = f"{surge_offset:+.2f} ม."
@@ -939,9 +939,9 @@ def build_kosichang_forecast_payload(
         "m1_label": m1_label,
         "m1_val": m1_val,
         "m1_sub": m1_sub,
-        "m2_label": f"พยากรณ์ระดับน้ำสูงสุด ({peak_time_hhmm} น.)",
+        "m2_label": f"พยากรณ์ระดับน้ำสูงสุด",
         "m2_val": f"{predicted_peak:.2f} ม.",
-        "m2_sub": f"วันที่ {thai_date_display}",
+        "m2_sub": f"วันที่ {thai_date_display} ({peak_time_hhmm} น.)",
         "m3_label": m3_label,
         "m3_val": m3_val,
         "m3_sub": m3_sub,
@@ -1152,9 +1152,9 @@ def render_road_inundation_simulator(predicted_peak, time_peak_display, thai_dat
     # ใช้ get_root().render() แทน _repr_html_() เพื่อไม่ให้ซ้อน iframe 2 ชั้นและแผนที่เต็มกรอบพอดี
     map_html = fmap.get_root().render()
     legend_md = (
-        "🟢 **สีเขียว:** สัญจรได้ตามปกติ (น้ำยังไม่ล้นท่อ) &nbsp;|&nbsp; "
+        "🟢 **สีเขียว:** สัญจรได้ตามปกติ &nbsp;|&nbsp; "
         "🟡 **สีเหลือง:** เฝ้าระวัง (น้ำเริ่มเอ่อจากท่อระบายน้ำ) &nbsp;|&nbsp; "
-        "🔴 **สีแดง:** วิกฤต (น้ำท่วมสูง รถเล็กควรหลีกเลี่ยง)"
+        "🔴 **สีแดง:** วิกฤต (น้ำท่วมสูง)"
     )
 
     df_roads = (
